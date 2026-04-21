@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="Turn your Axis PTZ cameras into drone-detection sensors. FireFly runs on NVIDIA edge, classifies UAVs in real time, and integrates with the Axis ecosystem. License from €1,000 per camera." />
+<meta name="keywords" content="drone detection Axis camera, C-UAV video analytics, FireFly Axis, counter-drone video analytics" />
+<meta property="og:title" content="Drone Detection for Axis Cameras | FireFly by OSY Fly" />
+<meta property="og:description" content="Turn your Axis PTZ cameras into drone-detection sensors. FireFly runs on NVIDIA edge, classifies UAVs in real time, and integrates with the Axis ecosystem." />
+<title>Drone Detection for Axis Cameras | FireFly by OSY Fly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800;900&family=Manrope:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:            #08080A;
+    --bg-elev:       #0F0F12;
+    --bg-elev-2:     #17171B;
+    --bg-card:       #121216;
+    --border:        #23232A;
+    --border-strong: #33333D;
+    --border-faint:  #1A1A20;
+    --text:          #F5F5F7;
+    --text-muted:    #A1A1A8;
+    --text-dim:      #6B6B73;
+    --accent:        #F5B800;
+    --accent-hover:  #FFC938;
+    --accent-dim:    #8A6700;
+    --accent-glow:   rgba(245, 184, 0, 0.15);
+    --alert:         #EF4444;
+    --success:       #3FB950;
+
+    --font-display:  'Archivo', -apple-system, sans-serif;
+    --font-body:     'Manrope', -apple-system, sans-serif;
+    --font-mono:     'JetBrains Mono', 'SF Mono', Menlo, monospace;
+
+    --maxw:          1440px;
+    --gutter:        24px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    letter-spacing: -0.005em;
+  }
+
+  /* Global grid overlay */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 80px 80px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Grain */
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/></svg>");
+    opacity: 0.04;
+    pointer-events: none;
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+
+  a { color: inherit; text-decoration: none; }
+  img { max-width: 100%; display: block; }
+
+  /* --------------- Typography scale ---------------- */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 20px; height: 1px;
+    background: var(--accent);
+    display: inline-block;
+  }
+  .eyebrow.no-bar::before { display: none; }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    color: var(--text);
+  }
+  h1 {
+    font-size: clamp(48px, 8.2vw, 124px);
+    font-weight: 900;
+  }
+  h2 {
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 800;
+  }
+  h3 {
+    font-size: clamp(22px, 2vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  p { color: var(--text-muted); max-width: 62ch; }
+
+  .mono { font-family: var(--font-mono); font-feature-settings: "tnum"; }
+
+  /* --------------- Layout primitives ---------------- */
+  .container {
+    width: 100%;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+    position: relative;
+    z-index: 3;
+  }
+
+  section { position: relative; z-index: 3; }
+
+  /* --------------- Top banner ---------------- */
+  .topbanner {
+    position: relative;
+    z-index: 10;
+    background: var(--accent);
+    color: #0A0A0A;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .topbanner::before {
+    content: "●";
+    color: #0A0A0A;
+    animation: blink 1.8s ease-in-out infinite;
+    font-size: 10px;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .topbanner a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+
+  /* --------------- Nav ---------------- */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(8, 8, 10, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-faint);
+  }
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 72px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 18px;
+    letter-spacing: 0.02em;
+  }
+  .brand-mark {
+    width: 28px; height: 28px;
+    background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, 100% 65%, 65% 100%, 0 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: #0A0A0A;
+  }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--text-dim);
+    margin-left: 4px;
+    padding-left: 12px;
+    border-left: 1px solid var(--border);
+  }
+  .nav-links {
+    display: flex;
+    gap: 32px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .nav-links a {
+    transition: color 0.2s ease;
+    font-weight: 500;
+  }
+  .nav-links a:hover { color: var(--accent); }
+  .nav-right { display: flex; align-items: center; gap: 16px; }
+  .lang {
+    display: flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .lang button {
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    padding: 6px 10px;
+    cursor: pointer;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+  }
+  .lang button.active { background: var(--accent); color: #0A0A0A; }
+  .lang button:hover:not(.active) { color: var(--text); }
+
+  /* --------------- Buttons ---------------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 22px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: transparent;
+    color: inherit;
+    border-radius: 0;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #0A0A0A;
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px var(--accent-glow);
+  }
+  .btn-secondary {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .btn-secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-compact { padding: 10px 16px; font-size: 11px; }
+  .arrow { transition: transform 0.2s ease; }
+  .btn:hover .arrow { transform: translateX(3px); }
+
+  /* --------------- HERO ---------------- */
+  .hero {
+    min-height: calc(100vh - 72px - 38px);
+    padding: 64px 0 48px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    top: 20%; right: -20%;
+    width: 900px; height: 900px;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 64px;
+    align-items: center;
+    min-height: 600px;
+  }
+
+  .hero-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 48px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .hero-meta .coord { display: flex; gap: 24px; }
+  .hero-meta .live {
+    color: var(--accent);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .hero-meta .live::before {
+    content: "";
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: blink 1.4s ease-in-out infinite;
+  }
+
+  .hero h1 { margin-bottom: 32px; }
+  .hero h1 .accent { color: var(--accent); }
+  .hero h1 .last-line { display: block; }
+
+  .hero-sub {
+    font-size: 19px;
+    line-height: 1.55;
+    color: var(--text-muted);
+    max-width: 52ch;
+    margin-bottom: 40px;
+    font-weight: 400;
+  }
+
+  .hero-ctas { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 48px; }
+
+  .hero-specs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+    max-width: 560px;
+  }
+  .spec-item .spec-val {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: -0.02em;
+    line-height: 1;
+    display: block;
+  }
+  .spec-item .spec-val .unit { color: var(--accent); font-size: 18px; margin-left: 2px; }
+  .spec-item .spec-lab {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-top: 8px;
+    display: block;
+  }
+
+  /* --------------- Hero HUD ---------------- */
+  .hud {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: linear-gradient(135deg, #0A0D12 0%, #131820 50%, #0A0D12 100%);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .hud-frame {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(245, 184, 0, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(245, 184, 0, 0.06) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .hud-crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 80%; height: 80%;
+    transform: translate(-50%, -50%);
+    border: 1px dashed rgba(245, 184, 0, 0.12);
+  }
+  .hud-crosshair::before, .hud-crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(245, 184, 0, 0.15);
+  }
+  .hud-crosshair::before {
+    top: 50%; left: 0; right: 0; height: 1px;
+  }
+  .hud-crosshair::after {
+    top: 0; bottom: 0; left: 50%; width: 1px;
+  }
+  .hud-corner {
+    position: absolute;
+    width: 16px; height: 16px;
+    border: 2px solid var(--accent);
+  }
+  .hud-corner.tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; }
+  .hud-corner.tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; }
+  .hud-corner.bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; }
+  .hud-corner.br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; }
+
+  .hud-scanline {
+    position: absolute; left: 0; right: 0; height: 120px;
+    background: linear-gradient(to bottom, transparent 0%, rgba(245, 184, 0, 0.07) 50%, transparent 100%);
+    animation: scan 4.5s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes scan {
+    0% { top: -120px; }
+    100% { top: 100%; }
+  }
+
+  .hud-readout {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .hud-readout .v { color: var(--accent); }
+  .hud-readout.tl { top: 32px; left: 32px; }
+  .hud-readout.tr { top: 32px; right: 32px; text-align: right; }
+  .hud-readout.br { bottom: 32px; right: 32px; text-align: right; }
+  .hud-readout.bl { bottom: 32px; left: 32px; }
+
+  /* Drone + detection box */
+  .hud-subject {
+    position: absolute;
+    top: 38%; left: 58%;
+    transform: translate(-50%, -50%);
+  }
+  .hud-drone { width: 72px; opacity: 0.85; }
+  .detbox {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 140px;
+    height: 110px;
+    animation: drift 6s ease-in-out infinite;
+  }
+  @keyframes drift {
+    0%, 100% { transform: translate(-50%, -50%) translate(0, 0); }
+    25%      { transform: translate(-50%, -50%) translate(-6px, 4px); }
+    50%      { transform: translate(-50%, -50%) translate(4px, -2px); }
+    75%      { transform: translate(-50%, -50%) translate(-3px, -5px); }
+  }
+  .detbox-corner {
+    position: absolute;
+    width: 14px; height: 14px;
+    border: 2px solid var(--accent);
+  }
+  .detbox-corner.tl { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+  .detbox-corner.tr { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+  .detbox-corner.bl { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+  .detbox-corner.br { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+
+  .det-label {
+    position: absolute;
+    top: -32px; left: 0;
+    background: var(--accent);
+    color: #0A0A0A;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 4px 8px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .hud-ticker {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.6);
+    border-top: 1px solid rgba(245, 184, 0, 0.3);
+    padding: 8px 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .hud-ticker-track {
+    display: inline-block;
+    animation: ticker 32s linear infinite;
+    padding-left: 100%;
+  }
+  .hud-ticker-track span { color: var(--accent); padding: 0 18px; }
+  @keyframes ticker {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* --------------- Partner strip ---------------- */
+  .partners {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 28px 0;
+    background: var(--bg-elev);
+  }
+  .partners-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 64px;
+    flex-wrap: wrap;
+  }
+  .partners-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .partner-mark {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    transition: color 0.2s ease;
+  }
+  .partner-mark:hover { color: var(--text); }
+
+  /* --------------- Section wrapper ---------------- */
+  .sec {
+    padding: 120px 0;
+    border-top: 1px solid var(--border-faint);
+  }
+  .sec-head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 48px;
+    align-items: end;
+    margin-bottom: 80px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+  }
+  .sec-title-wrap { display: flex; flex-direction: column; gap: 16px; }
+  .sec-title-wrap .eyebrow { color: var(--accent); }
+
+  /* --------------- Value props ---------------- */
+  .valprop {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    border: 1px solid var(--border);
+  }
+  .valprop-col {
+    padding: 48px 40px;
+    border-right: 1px solid var(--border);
+    position: relative;
+    transition: background 0.3s ease;
+  }
+  .valprop-col:last-child { border-right: 0; }
+  .valprop-col:hover { background: var(--bg-elev); }
+  .valprop-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent);
+    margin-bottom: 32px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .valprop-num::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .valprop h3 { margin-bottom: 20px; }
+  .valprop p { color: var(--text-muted); font-size: 15px; line-height: 1.65; }
+
+  /* --------------- How it works ---------------- */
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    position: relative;
+  }
+  .flow::before {
+    content: "";
+    position: absolute;
+    top: 48px;
+    left: 12.5%;
+    right: 12.5%;
+    height: 1px;
+    background: linear-gradient(to right, var(--border) 0%, var(--accent) 25%, var(--accent) 75%, var(--border) 100%);
+    opacity: 0.5;
+  }
+  .flow-step {
+    text-align: center;
+    padding: 0 24px;
+    position: relative;
+    z-index: 2;
+  }
+  .flow-node {
+    width: 96px; height: 96px;
+    margin: 0 auto 32px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .flow-node::before, .flow-node::after {
+    content: "";
+    position: absolute;
+    width: 8px; height: 8px;
+    border: 1px solid var(--accent);
+  }
+  .flow-node::before { top: -4px; left: -4px; border-right: 0; border-bottom: 0; }
+  .flow-node::after { bottom: -4px; right: -4px; border-left: 0; border-top: 0; }
+  .flow-node svg { width: 36px; height: 36px; stroke: var(--accent); }
+  .flow-step-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    margin-bottom: 10px;
+  }
+  .flow-step h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 20px;
+    color: var(--text);
+    margin-bottom: 12px;
+    letter-spacing: -0.01em;
+  }
+  .flow-step p { color: var(--text-muted); font-size: 14px; margin: 0 auto; }
+
+  .flow-intro {
+    max-width: 68ch;
+    margin-bottom: 80px;
+    color: var(--text-muted);
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  /* --------------- Specs ---------------- */
+  .specs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--border);
+  }
+  .spec-row {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    padding: 28px 32px;
+    border-bottom: 1px solid var(--border);
+    gap: 24px;
+    align-items: baseline;
+  }
+  .specs > .spec-row:nth-last-child(-n+2) { border-bottom: 0; }
+  .specs > .spec-row:nth-child(odd) { border-right: 1px solid var(--border); }
+
+  .spec-key {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+  .spec-val-text {
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  /* --------------- Pricing ---------------- */
+  .pricing {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+  .price-card {
+    border: 1px solid var(--border);
+    padding: 40px 32px;
+    background: var(--bg-card);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .price-card:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+  }
+  .price-card.featured {
+    border-color: var(--accent);
+    background: linear-gradient(180deg, rgba(245, 184, 0, 0.04) 0%, transparent 100%);
+  }
+  .price-card.featured::before {
+    content: "MOST REQUESTED";
+    position: absolute;
+    top: -1px; right: -1px;
+    background: var(--accent);
+    color: #0A0A0A;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 6px 12px;
+    letter-spacing: 0.12em;
+  }
+  .price-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+  .price-value {
+    font-family: var(--font-display);
+    font-size: 44px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 6px;
+    letter-spacing: -0.03em;
+  }
+  .price-value .currency { color: var(--accent); font-size: 28px; vertical-align: top; line-height: 1; margin-right: 2px; }
+  .price-value.alt { font-size: 28px; }
+  .price-sub {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 28px;
+  }
+  .price-list {
+    list-style: none;
+    margin-bottom: 32px;
+    flex: 1;
+  }
+  .price-list li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-faint);
+    font-size: 14px;
+    color: var(--text-muted);
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .price-list li::before {
+    content: "→";
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+
+  /* --------------- FAQ ---------------- */
+  .faq {
+    border-top: 1px solid var(--border);
+  }
+  .faq-item {
+    border-bottom: 1px solid var(--border);
+  }
+  .faq-q {
+    display: grid;
+    grid-template-columns: 60px 1fr auto;
+    gap: 24px;
+    padding: 28px 0;
+    cursor: pointer;
+    align-items: center;
+    transition: background 0.15s ease;
+  }
+  .faq-q:hover { background: var(--bg-elev); margin: 0 -24px; padding-left: 24px; padding-right: 24px; }
+  .faq-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+  .faq-text {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 19px;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .faq-toggle {
+    width: 32px; height: 32px;
+    border: 1px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .faq-item.open .faq-toggle {
+    background: var(--accent);
+    color: #0A0A0A;
+    border-color: var(--accent);
+  }
+  .faq-item.open .faq-toggle span { transform: rotate(45deg); }
+  .faq-toggle span { display: block; transition: transform 0.25s ease; }
+  .faq-a {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.35s ease, padding 0.35s ease;
+    padding: 0 0 0 84px;
+  }
+  .faq-item.open .faq-a {
+    max-height: 400px;
+    padding: 0 0 28px 84px;
+  }
+  .faq-a p { color: var(--text-muted); font-size: 15px; max-width: 72ch; }
+
+  /* --------------- Final CTA ---------------- */
+  .finalcta {
+    padding: 160px 0;
+    background:
+      radial-gradient(ellipse at 30% 40%, rgba(245, 184, 0, 0.12) 0%, transparent 50%),
+      var(--bg);
+    border-top: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .finalcta::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(245, 184, 0, 0.04) 1px, transparent 1px);
+    background-size: 80px 80px;
+    pointer-events: none;
+  }
+  .finalcta-inner {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 80px;
+    align-items: end;
+    position: relative;
+  }
+  .finalcta h2 {
+    margin-bottom: 24px;
+    font-size: clamp(40px, 5.5vw, 76px);
+  }
+  .finalcta .accent-line {
+    display: block;
+    color: var(--accent);
+  }
+  .finalcta p {
+    font-size: 17px;
+    line-height: 1.6;
+    margin-bottom: 40px;
+  }
+  .finalcta-ctas { display: flex; gap: 16px; flex-wrap: wrap; }
+  .finalcta-side {
+    border-left: 1px solid var(--border);
+    padding-left: 40px;
+  }
+  .finalcta-side dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px 24px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+  .finalcta-side dt {
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .finalcta-side dd { color: var(--text); }
+
+  /* --------------- Footer ---------------- */
+  footer {
+    padding: 48px 0 32px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-elev);
+  }
+  .footer-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 40px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .footer-links {
+    display: flex;
+    gap: 32px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .footer-links a:hover { color: var(--accent); }
+  .footer-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  /* --------------- Scroll reveal ---------------- */
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* --------------- Responsive ---------------- */
+  @media (max-width: 1024px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 48px; }
+    .hud { max-width: 560px; }
+    .valprop { grid-template-columns: 1fr; }
+    .valprop-col { border-right: 0; border-bottom: 1px solid var(--border); }
+    .valprop-col:last-child { border-bottom: 0; }
+    .flow { grid-template-columns: repeat(2, 1fr); row-gap: 64px; }
+    .flow::before { display: none; }
+    .specs { grid-template-columns: 1fr; }
+    .specs .spec-row:nth-child(odd) { border-right: 0; }
+    .specs > .spec-row:nth-last-child(-n+2) { border-bottom: 1px solid var(--border); }
+    .specs > .spec-row:last-child { border-bottom: 0; }
+    .pricing { grid-template-columns: 1fr; }
+    .finalcta-inner { grid-template-columns: 1fr; gap: 48px; }
+    .finalcta-side { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; padding-top: 32px; }
+    .nav-links { display: none; }
+    .sec-head { grid-template-columns: 1fr; gap: 16px; }
+    .hero-specs { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .sec { padding: 80px 0; }
+    .hero { padding: 40px 0 32px; }
+    .flow { grid-template-columns: 1fr; }
+    .hero-specs { grid-template-columns: 1fr 1fr; max-width: 100%; }
+    .spec-item .spec-val { font-size: 26px; }
+    .hero-sub { font-size: 16px; }
+    .topbanner { font-size: 10px; padding: 8px 16px; gap: 8px; text-align: center; }
+    .brand-sub { display: none; }
+    .faq-q { grid-template-columns: 30px 1fr auto; gap: 16px; }
+    .faq-a { padding-left: 46px; }
+    .faq-item.open .faq-a { padding-left: 46px; padding-bottom: 24px; }
+  }
+
+  /* --------------- Selection ---------------- */
+  ::selection { background: var(--accent); color: #0A0A0A; }
+</style>
+</head>
+<body>
+
+<!-- ====================== TOP BANNER ====================== -->
+<div class="topbanner">
+  <span>Meet us in Prague · Axis Partner Event · 21 May 2026</span>
+  <span style="opacity:0.6;">//</span>
+  <a href="#cta">Book a walkthrough</a>
+</div>
+
+<!-- ====================== NAV ====================== -->
+<nav>
+  <div class="container nav-inner">
+    <div class="brand">
+      <div class="brand-mark">◢</div>
+      <span>OSY FLY</span>
+      <span class="brand-sub">FIREFLY · AXIS EDITION</span>
+    </div>
+    <div class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#specs">Specs</a>
+      <a href="#pricing">Licensing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <div class="nav-right">
+      <div class="lang" role="group" aria-label="Language">
+        <button class="active" data-lang="en">EN</button>
+        <button data-lang="cz">CZ</button>
+      </div>
+      <a href="#cta" class="btn btn-primary btn-compact">Request demo <span class="arrow">→</span></a>
+    </div>
+  </div>
+</nav>
+
+<!-- ====================== HERO ====================== -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-meta">
+      <div class="coord">
+        <span>N 50.0755°</span>
+        <span>E 14.4378°</span>
+        <span>PRAGUE · CZ</span>
+      </div>
+      <div class="live">LIVE DEMO · 21 MAY 2026</div>
+    </div>
+
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow" style="margin-bottom:32px; display:inline-flex;">01 / FIREFLY · AXIS EDITION</span>
+        <h1>
+          Turn every<br />
+          Axis camera<br />
+          into a <span class="accent">drone sensor.</span>
+        </h1>
+        <p class="hero-sub">
+          FireFly adds AI-powered drone detection, classification, and tracking to your existing Axis infrastructure. Runs on NVIDIA edge. Deploys in days, not quarters.
+        </p>
+        <div class="hero-ctas">
+          <a href="#cta" class="btn btn-primary">Request a demo <span class="arrow">→</span></a>
+          <a href="#how" class="btn btn-secondary">Watch 90-second demo <span class="arrow">▶</span></a>
+        </div>
+        <div class="hero-specs">
+          <div class="spec-item">
+            <span class="spec-val">&lt;1<span class="unit">s</span></span>
+            <span class="spec-lab">Edge latency</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-val">4<span class="unit">×</span></span>
+            <span class="spec-lab">1080p streams per unit</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-val">24<span class="unit">/7</span></span>
+            <span class="spec-lab">Autonomous scan</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- HUD visualisation -->
+      <div class="hud" aria-hidden="true">
+        <div class="hud-frame"></div>
+        <div class="hud-crosshair"></div>
+        <div class="hud-corner tl"></div>
+        <div class="hud-corner tr"></div>
+        <div class="hud-corner bl"></div>
+        <div class="hud-corner br"></div>
+        <div class="hud-scanline"></div>
+
+        <div class="hud-readout tl">
+          CAM · <span class="v">P1375-PTZ</span><br />
+          FPS · <span class="v">30.0</span><br />
+          ZOOM · <span class="v">x8.4</span>
+        </div>
+        <div class="hud-readout tr">
+          FIREFLY <span class="v">v4.2</span><br />
+          EDGE · <span class="v">ORIN NX</span><br />
+          STREAM · <span class="v">1080P</span>
+        </div>
+        <div class="hud-readout bl">
+          AZ <span class="v">247.3°</span><br />
+          EL <span class="v">+12.8°</span>
+        </div>
+        <div class="hud-readout br">
+          RANGE <span class="v">247 M</span><br />
+          VEL <span class="v">14.2 M/S</span>
+        </div>
+
+        <div class="hud-subject">
+          <svg class="hud-drone" viewBox="0 0 100 100" fill="none" stroke="#F5B800" stroke-width="1.5">
+            <!-- Arms -->
+            <line x1="18" y1="18" x2="40" y2="40"/>
+            <line x1="82" y1="18" x2="60" y2="40"/>
+            <line x1="18" y1="82" x2="40" y2="60"/>
+            <line x1="82" y1="82" x2="60" y2="60"/>
+            <!-- Body -->
+            <rect x="40" y="40" width="20" height="20" rx="2"/>
+            <!-- Rotors -->
+            <ellipse cx="18" cy="18" rx="12" ry="3" opacity="0.6"/>
+            <ellipse cx="82" cy="18" rx="12" ry="3" opacity="0.6"/>
+            <ellipse cx="18" cy="82" rx="12" ry="3" opacity="0.6"/>
+            <ellipse cx="82" cy="82" rx="12" ry="3" opacity="0.6"/>
+            <!-- Center dot -->
+            <circle cx="50" cy="50" r="3" fill="#F5B800" stroke="none"/>
+          </svg>
+
+          <div class="detbox">
+            <div class="detbox-corner tl"></div>
+            <div class="detbox-corner tr"></div>
+            <div class="detbox-corner bl"></div>
+            <div class="detbox-corner br"></div>
+            <div class="det-label">FPV DRONE · 98.4%</div>
+          </div>
+        </div>
+
+        <div class="hud-ticker">
+          <div class="hud-ticker-track">
+            0743Z FPV DETECTED<span>·</span>0821Z QUAD CLASSIFIED<span>·</span>0915Z FIXED-WING TRACKED<span>·</span>1002Z LOITERING MUNITION FLAGGED<span>·</span>1148Z RECON PLATFORM · TRACK CONTINUOUS<span>·</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== PARTNER STRIP ====================== -->
+<div class="partners">
+  <div class="container partners-inner">
+    <span class="partners-label">Engineered with</span>
+    <span class="partner-mark">AXIS COMMUNICATIONS</span>
+    <span style="color:var(--text-dim);">×</span>
+    <span class="partner-mark">NVIDIA</span>
+    <span style="color:var(--text-dim);">×</span>
+    <span class="partner-mark">OSY FLY</span>
+  </div>
+</div>
+
+<!-- ====================== VALUE PROP ====================== -->
+<section class="sec" id="why">
+  <div class="container">
+    <div class="sec-head reveal">
+      <div class="sec-num">§ 02</div>
+      <div class="sec-title-wrap">
+        <h2>Why FireFly on Axis.</h2>
+      </div>
+    </div>
+
+    <div class="valprop reveal">
+      <div class="valprop-col">
+        <div class="valprop-num">01 / DETECTION</div>
+        <h3>Works outdoors, in weather, at distance.</h3>
+        <p>FireFly is trained on real-world footage including FPV drones, reconnaissance platforms, loitering munitions, and small tactical UAVs. It classifies threats in real time and keeps tracking even in fog, low light, or cluttered backgrounds.</p>
+      </div>
+      <div class="valprop-col">
+        <div class="valprop-num">02 / DEPLOYMENT</div>
+        <h3>Software upgrade. No forklift replacement.</h3>
+        <p>Install FireFly on NVIDIA edge compute and connect it to your existing Axis PTZ cameras. No new sensors, no camera replacements, no rack-mount servers. Integrators deploy in days.</p>
+      </div>
+      <div class="valprop-col">
+        <div class="valprop-num">03 / SCALE</div>
+        <h3>A clear ladder to full airspace protection.</h3>
+        <p>Start with camera-based detection. Add radar, acoustic, and RF sensors later. Move to autonomous interception with FlyMind when you need it. The Drone Dome platform scales with your customer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== HOW IT WORKS ====================== -->
+<section class="sec" id="how">
+  <div class="container">
+    <div class="sec-head reveal">
+      <div class="sec-num">§ 03</div>
+      <div class="sec-title-wrap">
+        <span class="eyebrow">How FireFly fits into the Axis ecosystem</span>
+        <h2>Four steps from stream<br />to actionable alert.</h2>
+      </div>
+    </div>
+
+    <p class="flow-intro reveal">
+      Your Axis PTZ cameras already watch your perimeter. FireFly gives them a new skill: recognising drones. Video streams are processed on the NVIDIA edge device — no cloud dependency, no added latency, no new network load. When FireFly detects a UAV, it classifies the threat, tracks it continuously, and pushes alerts into your VMS or Control Center.
+    </p>
+
+    <div class="flow reveal">
+      <div class="flow-step">
+        <div class="flow-node">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="3" y="7" width="13" height="10" rx="1"/><path d="M16 10l5-3v10l-5-3"/></svg>
+        </div>
+        <div class="flow-step-label">STEP 01</div>
+        <h4>Capture</h4>
+        <p>Axis PTZ camera streams video over the existing network.</p>
+      </div>
+      <div class="flow-step">
+        <div class="flow-node">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+        </div>
+        <div class="flow-step-label">STEP 02</div>
+        <h4>Analyse</h4>
+        <p>FireFly runs on NVIDIA Orin at the edge, processing up to 4 streams in parallel.</p>
+      </div>
+      <div class="flow-step">
+        <div class="flow-node">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
+        </div>
+        <div class="flow-step-label">STEP 03</div>
+        <h4>Classify &amp; track</h4>
+        <p>The AI model identifies the UAV type and maintains a persistent track.</p>
+      </div>
+      <div class="flow-step">
+        <div class="flow-node">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M4 10l8-6 8 6v10H4z"/><path d="M12 4v8M8 12h8"/></svg>
+        </div>
+        <div class="flow-step-label">STEP 04</div>
+        <h4>Alert</h4>
+        <p>Notifications delivered to VMS, SCADA, Control Center, or custom endpoint via API.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== SPECS ====================== -->
+<section class="sec" id="specs">
+  <div class="container">
+    <div class="sec-head reveal">
+      <div class="sec-num">§ 04</div>
+      <div class="sec-title-wrap">
+        <span class="eyebrow">What you need to know</span>
+        <h2>Technical data sheet.</h2>
+      </div>
+    </div>
+
+    <div class="specs reveal">
+      <div class="spec-row">
+        <div class="spec-key">Supported cameras</div>
+        <div class="spec-val-text">Axis PTZ camera family. Certified models listed on request. H.264 and H.265 video streams supported.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Edge compute</div>
+        <div class="spec-val-text">NVIDIA Jetson Orin family. Handles up to 4 simultaneous 1080p streams per edge unit.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Detection classes</div>
+        <div class="spec-val-text">FPV drones, quadcopters, fixed-wing UAVs, reconnaissance platforms, loitering munitions, small tactical UAVs. Continuously updated.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Latency</div>
+        <div class="spec-val-text">Sub-second detection-to-alert at the edge. No cloud round-trip.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Integration</div>
+        <div class="spec-val-text">REST and MQTT APIs. Ready connectors for Genetec, Milestone, and custom VMS via ONVIF events.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Operating conditions</div>
+        <div class="spec-val-text">Proven in contested, GPS-denied, low-bandwidth environments. Edge processing means no external connectivity is required for detection.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Update model</div>
+        <div class="spec-val-text">Recurring AI model updates included in license. New threat classes added continuously from field data.</div>
+      </div>
+      <div class="spec-row">
+        <div class="spec-key">Compliance</div>
+        <div class="spec-val-text">NATO-compatible interfaces and workflows. Suitable for defence and critical infrastructure procurement.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== PRICING ====================== -->
+<section class="sec" id="pricing">
+  <div class="container">
+    <div class="sec-head reveal">
+      <div class="sec-num">§ 05</div>
+      <div class="sec-title-wrap">
+        <span class="eyebrow">Straightforward licensing</span>
+        <h2>One model. Three entry points.</h2>
+      </div>
+    </div>
+
+    <p style="max-width:68ch; font-size:17px; margin-bottom:48px;" class="reveal">
+      FireFly is licensed per camera, with recurring updates included. Volume tiers apply for multi-site deployments. Integrators can request distributor margin and partner-level pricing through the Axis channel.
+    </p>
+
+    <div class="pricing reveal">
+      <!-- Card 1 -->
+      <div class="price-card">
+        <div class="price-label">TRIAL</div>
+        <div class="price-value alt">30-day pilot</div>
+        <div class="price-sub">For qualified integrators.</div>
+        <ul class="price-list">
+          <li>One edge unit</li>
+          <li>Up to 4 cameras</li>
+          <li>Full support during trial</li>
+          <li>Conversion to paid license at end</li>
+        </ul>
+        <a href="#cta" class="btn btn-secondary" style="align-self:flex-start;">Request trial <span class="arrow">→</span></a>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="price-card featured">
+        <div class="price-label">PER-CAMERA LICENSE</div>
+        <div class="price-value"><span class="currency">€</span>1,000<span style="font-size:18px; color:var(--text-dim); font-weight:500;"> / camera</span></div>
+        <div class="price-sub">Starting price. Volume tiers above 10 cameras.</div>
+        <ul class="price-list">
+          <li>Software license</li>
+          <li>Continuous AI model updates</li>
+          <li>Technical support</li>
+          <li>Axis-channel partner pricing available</li>
+        </ul>
+        <a href="#cta" class="btn btn-primary" style="align-self:flex-start;">Request quote <span class="arrow">→</span></a>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="price-card">
+        <div class="price-label">FULL DRONE DOME</div>
+        <div class="price-value alt">Quote on request</div>
+        <div class="price-sub">System-level deployment.</div>
+        <ul class="price-list">
+          <li>FireFly detection</li>
+          <li>FusionFactory AI fusion</li>
+          <li>FlyMind autonomous interception</li>
+          <li>Control Center C2</li>
+        </ul>
+        <a href="#cta" class="btn btn-secondary" style="align-self:flex-start;">Scope a system <span class="arrow">→</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== FAQ ====================== -->
+<section class="sec" id="faq">
+  <div class="container">
+    <div class="sec-head reveal">
+      <div class="sec-num">§ 06</div>
+      <div class="sec-title-wrap">
+        <span class="eyebrow">Frequently asked</span>
+        <h2>Questions, answered.</h2>
+      </div>
+    </div>
+
+    <div class="faq reveal">
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 01</div>
+          <div class="faq-text">Do I need to replace my Axis cameras?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>No. FireFly uses your existing Axis PTZ cameras. You only add the NVIDIA edge compute unit.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 02</div>
+          <div class="faq-text">How is this different from Axis ACAP analytics?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>FireFly is a purpose-built drone-detection model running on external edge compute — currently more capable for complex aerial threats than generic on-camera analytics. We are also exploring a native ACAP version.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 03</div>
+          <div class="faq-text">Does it require an internet connection?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>No. Detection runs entirely at the edge. Internet is only needed for model updates and optional cloud logging.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 04</div>
+          <div class="faq-text">What happens when FireFly detects a drone?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>It generates an event with threat class, confidence score, position, and track. Alerts are delivered to your VMS, Control Center, or custom endpoint via REST / MQTT / ONVIF.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 05</div>
+          <div class="faq-text">Can this grow into full counter-drone capability?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>Yes. FireFly is the detection layer. Add FusionFactory AI for multi-sensor fusion, and FlyMind for autonomous interception with any compatible UAV. Together they form our Drone Dome system.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 06</div>
+          <div class="faq-text">Who supports the deployment?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>Your Axis integrator, with OSY Fly engineering backing them on integration, training, and ongoing model updates.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 07</div>
+          <div class="faq-text">What is the typical deployment time?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>Single-site deployments are live in days. Multi-site rollouts are typically weeks.</p>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">
+          <div class="faq-num">Q · 08</div>
+          <div class="faq-text">Is FireFly NATO-compatible?</div>
+          <div class="faq-toggle"><span>+</span></div>
+        </div>
+        <div class="faq-a">
+          <p>Yes. Designed around NATO-compatible interfaces and workflows, suitable for defence and critical infrastructure procurement.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== FINAL CTA ====================== -->
+<section class="finalcta" id="cta">
+  <div class="container finalcta-inner">
+    <div class="reveal">
+      <span class="eyebrow" style="margin-bottom:24px; display:inline-flex;">§ 07 · Next step</span>
+      <h2>
+        Ready to add drone detection to<br />
+        <span class="accent-line">your Axis deployments?</span>
+      </h2>
+      <p>Book a 20-minute technical walkthrough or request a 30-day pilot. Our team will pair you with the right Axis partner and help scope your first site.</p>
+      <div class="finalcta-ctas">
+        <a href="mailto:axis@osyfly.com" class="btn btn-primary">Request demo <span class="arrow">→</span></a>
+        <a href="mailto:axis@osyfly.com?subject=Technical%20walkthrough" class="btn btn-secondary">Book a walkthrough <span class="arrow">→</span></a>
+      </div>
+    </div>
+    <div class="finalcta-side reveal">
+      <dl>
+        <dt>Event</dt>         <dd>Axis Partner Event</dd>
+        <dt>Date</dt>          <dd>21 May 2026</dd>
+        <dt>City</dt>          <dd>Prague, CZ</dd>
+        <dt>Booth</dt>         <dd>Axis partner section</dd>
+        <dt>Demo</dt>          <dd>Live · Axis PTZ + FireFly</dd>
+        <dt>Contact</dt>       <dd>axis@osyfly.com</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== FOOTER ====================== -->
+<footer>
+  <div class="container">
+    <div class="footer-inner">
+      <div class="brand">
+        <div class="brand-mark">◢</div>
+        <span>OSY FLY</span>
+      </div>
+      <div class="footer-links">
+        <a href="#">Privacy</a>
+        <a href="#">Terms</a>
+        <a href="#">Cookie policy</a>
+        <a href="mailto:axis@osyfly.com">Contact</a>
+      </div>
+    </div>
+    <div class="footer-meta">
+      <span>© OSY Fly s.r.o. · All rights reserved</span>
+      <span>BUILD 2026.05 · FIREFLY AXIS EDITION</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ====================== CZ PLACEHOLDER OVERLAY ====================== -->
+<div id="czOverlay" style="position:fixed; inset:0; background:rgba(8,8,10,0.92); backdrop-filter:blur(12px); z-index:100; display:none; align-items:center; justify-content:center; padding:24px;">
+  <div style="max-width:440px; border:1px solid var(--border); padding:40px; background:var(--bg-card);">
+    <div class="mono" style="color:var(--accent); font-size:11px; letter-spacing:0.14em; margin-bottom:16px;">CZ · LOCALISATION</div>
+    <h3 style="margin-bottom:16px;">Česká verze se připravuje.</h3>
+    <p style="margin-bottom:28px;">The Czech-language version of this page is being prepared for the Prague event. In the meantime, feel free to explore the English version — the team will be happy to speak Czech with you in person on 21 May.</p>
+    <button onclick="closeCz()" class="btn btn-primary">Continue in English <span class="arrow">→</span></button>
+  </div>
+</div>
+
+<script>
+  // FAQ accordion
+  document.querySelectorAll('.faq-item').forEach(item => {
+    const q = item.querySelector('.faq-q');
+    q.addEventListener('click', () => {
+      const wasOpen = item.classList.contains('open');
+      // close all
+      document.querySelectorAll('.faq-item').forEach(i => i.classList.remove('open'));
+      if (!wasOpen) item.classList.add('open');
+    });
+  });
+
+  // Language toggle
+  document.querySelectorAll('.lang button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.lang === 'cz') {
+        document.getElementById('czOverlay').style.display = 'flex';
+      } else {
+        document.querySelectorAll('.lang button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+    });
+  });
+  function closeCz() {
+    document.getElementById('czOverlay').style.display = 'none';
+    document.querySelectorAll('.lang button').forEach(b => {
+      b.classList.toggle('active', b.dataset.lang === 'en');
+    });
+  }
+
+  // Scroll reveal
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('in');
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  // Keyboard shortcut to jump to CTA
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) {
+      e.preventDefault();
+      document.getElementById('cta').scrollIntoView({behavior:'smooth'});
+    }
+  });
+</script>
+
+</body>
+</html>
